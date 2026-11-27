@@ -26,7 +26,7 @@ export default class CachlyPlugin extends Plugin {
     this.addRibbonIcon('refresh-cw', 'Sync lessons from cachly', () => void this.sync(true));
     this.addCommand({
       id: 'sync-lessons',
-      name: 'Sync lessons from cachly',
+      name: 'Sync lessons',
       callback: () => void this.sync(true),
     });
     this.scheduleAutoSync();

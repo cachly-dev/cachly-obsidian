@@ -1,8 +1,8 @@
 {
   "id": "cachly",
   "name": "cachly",
-  "version": "0.1.1",
-  "minAppVersion": "1.5.0",
+  "version": "0.1.2",
+  "minAppVersion": "1.5.7",
   "description": "Explain it once, every AI knows it: the lessons your team's AI tools learned in Claude Code, Cursor, Copilot or JetBrains, as notes in your vault.",
   "author": "cachly",
   "authorUrl": "https://cachly.dev",

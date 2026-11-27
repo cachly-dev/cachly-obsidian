@@ -8,7 +8,7 @@ What the built-in memory of an AI vendor keeps is your preferences. cachly keeps
 
 ## What it does
 
-- Command **Sync lessons from cachly** and a ribbon icon fetch all lessons of one cachly Brain.
+- Command **Sync lessons** (shown as "cachly: Sync lessons") and a ribbon icon fetch all lessons of one cachly Brain.
 - One note per lesson, in the folder `cachly/` (changeable). The front matter holds `cachly_id`, `topic`, `outcome`, `severity`, `tags` and `date`. The body holds what worked, what failed, commands and files.
 - An overview note `cachly/README.md` lists all lessons by category.
 - Optional automatic sync: off, every 15 or every 60 minutes.
@@ -26,7 +26,7 @@ If cachly reports that an export is incomplete, the plugin writes what it got an
 1. You need a cachly account and a Brain. A free plan exists: <https://cachly.dev>.
 2. Install the plugin and open its settings.
 3. Enter your **API key** and your **Brain ID** (the instance ID of your Brain). Leave the base URL at `https://api.cachly.dev`.
-4. Run **Sync lessons from cachly**.
+4. Run **cachly: Sync lessons** from the command palette.
 
 ## Network use and data (disclosure)
 
