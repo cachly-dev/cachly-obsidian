@@ -24,7 +24,13 @@ export function vaultIo(app: App): VaultIo {
       const p = normalizePath(path);
       const f = app.vault.getFileByPath(p);
       if (f) {
-        await app.vault.process(f, () => content);
+        try {
+          await app.vault.process(f, () => content);
+        } catch {
+          // Der Index kennt die Datei, auf der Platte fehlt sie (process liest zuerst).
+          // modify schreibt ohne zu lesen und legt die Datei wieder an.
+          await app.vault.modify(f, content);
+        }
       } else {
         await ensureFolder(p.slice(0, p.lastIndexOf('/')));
         await app.vault.create(p, content);

@@ -38,7 +38,9 @@ export async function syncLessons(
   const existing: ExistingFile[] = [];
   for (const path of await io.listFiles(folder)) {
     if (!path.endsWith('.md') || path === readme) continue;
-    existing.push({ path, content: await io.read(path) });
+    // Ausserhalb von Obsidian geloeschte Notizen kennt der Index noch, read wirft dann ENOENT.
+    // Leerer Inhalt heisst: die Lektion wird neu geschrieben, der Lauf bricht nicht ab.
+    existing.push({ path, content: await io.read(path).catch(() => '') });
   }
   const archiveNames = (await io.listFiles(`${folder}/${ARCHIVE_DIR}`)).map((p) => p.slice(p.lastIndexOf('/') + 1));
 

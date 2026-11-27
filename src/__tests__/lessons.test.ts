@@ -238,6 +238,20 @@ describe('syncLessons', () => {
     expect(io.files[`cachly/_archiv/${fileName(b)}`]).toBeDefined();
     expect(io.files[`cachly/${fileName(b)}`]).toBeUndefined();
   });
+  it('bricht nicht ab, wenn eine Notiz ausserhalb von Obsidian geloescht wurde', async () => {
+    // Obsidians Index kennt die Datei noch, auf der Platte fehlt sie: read wirft ENOENT.
+    const a = parseLesson({ topic: 'a:one' })!;
+    const b = parseLesson({ topic: 'a:two' })!;
+    const geloescht = `cachly/${fileName(a)}`;
+    const io = memoryIo({ [geloescht]: 'egal' });
+    io.read = async (p) => {
+      if (p === geloescht) throw Object.assign(new Error(`ENOENT: no such file or directory, open '${p}'`), { code: 'ENOENT' });
+      return io.files[p] ?? '';
+    };
+    const r = await syncLessons(io, { lessons: [a, b], complete: true }, 'cachly');
+    expect(r).toMatchObject({ total: 2, created: 1, updated: 1 });
+    expect(io.files[geloescht]).toContain('cachly_id');
+  });
   it('schuetzt vor Ordnern ausserhalb', () => {
     expect(cleanFolder('../x')).toBe('cachly');
     expect(cleanFolder('')).toBe('cachly');
