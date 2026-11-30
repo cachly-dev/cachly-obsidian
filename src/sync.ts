@@ -1,3 +1,4 @@
+import { cachlyUrl } from './links';
 import { ARCHIVE_DIR, planSync, renderReadme, type ExistingFile, type Lesson } from './lessons';
 
 /** Was der Sync vom Vault braucht. In Obsidian ueber die Vault-API, im Probelauf ueber fs. */
@@ -20,10 +21,25 @@ export interface SyncResult {
   note?: string;
 }
 
+export const DEFAULT_FOLDER = 'cachly';
+
+/** Zeichen, die in Ordnernamen auf Windows, Android oder iOS nicht gehen (und Link-Zeichen von Obsidian). */
+// eslint-disable-next-line no-control-regex
+const BAD_CHARS = /[\u0000-\u001f:*?"<>|#^[\]]/g;
+
+/** Macht aus der Eingabe einen sicheren Ordnerpfad im Vault. Unbrauchbar: Standardordner. */
 export function cleanFolder(raw: string): string {
-  const v = raw.trim().replace(/\\/g, '/').replace(/^\/+|\/+$/g, '');
-  if (!v || v.split('/').some((p) => p === '..')) return 'cachly';
-  return v;
+  const segments = raw.trim().replace(/\\/g, '/').split('/');
+  if (segments.some((p) => p.trim() === '..')) return DEFAULT_FOLDER;
+  const parts = segments
+    .map((p) => p.replace(BAD_CHARS, '-').trim().replace(/[. ]+$/g, ''))
+    .filter((p) => p !== '');
+  if (parts.length === 0 || parts.some((p) => p.startsWith('.'))) return DEFAULT_FOLDER;
+  return parts.join('/');
+}
+
+function pause(): Promise<void> {
+  return new Promise((r) => setTimeout(r, 0));
 }
 
 export async function syncLessons(
@@ -53,8 +69,16 @@ export async function syncLessons(
     today: now.toISOString().slice(0, 10),
   });
 
-  for (const f of [...plan.create, ...plan.update]) await io.write(f.path, f.content);
-  for (const m of plan.archive) await io.move(m.from, m.to);
+  // Bei grossen Brains (mehr als 1000 Notizen) alle 50 Dateien kurz Luft lassen, sonst friert die Oberflaeche ein, vor allem am Handy.
+  let n = 0;
+  for (const f of [...plan.create, ...plan.update]) {
+    await io.write(f.path, f.content);
+    if (++n % 50 === 0) await pause();
+  }
+  for (const m of plan.archive) {
+    await io.move(m.from, m.to);
+    if (++n % 50 === 0) await pause();
+  }
   await io.write(readme, renderReadme({ lessons: data.lessons, syncedAt: now, archived: plan.archive.length }));
 
   return {
@@ -66,6 +90,18 @@ export async function syncLessons(
     complete: data.complete,
     note: data.note,
   };
+}
+
+/** Text fuer die Meldung nach dem Sync, mit hoechstens einem Link. */
+export function summaryNotice(r: SyncResult): { text: string; link?: { text: string; url: string } } {
+  if (r.total === 0) {
+    const why = r.note ? ` cachly says: ${r.note}.` : '';
+    return {
+      text: `cachly: this Brain has no lessons yet.${why} Lessons appear here once your AI tools learn something. Connect a tool to start.`,
+      link: { text: 'Connect an AI tool', url: cachlyUrl('/setup-ai', 'notice') },
+    };
+  }
+  return { text: summary(r) };
 }
 
 export function summary(r: SyncResult): string {

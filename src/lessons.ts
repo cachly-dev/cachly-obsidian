@@ -4,6 +4,8 @@
  * ohne Obsidian testen und im Probelauf gegen die echte API fahren.
  */
 
+import { cachlyUrl } from './links';
+
 export interface Lesson {
   /** Stabile ID: `id` aus dem Datensatz, sonst ein Hash des Themas (das Thema ist der Schluessel in cachly). */
   id: string;
@@ -101,7 +103,7 @@ export function parseExport(body: unknown): { lessons: Lesson[]; complete: boole
 }
 
 /** Dateiname ohne Ordner: lesbarer Teil des Themas plus 8 Zeichen der ID. */
-export function fileName(lesson: Lesson): string {
+export function fileName(lesson: Lesson, longId = false): string {
   const slug = lesson.topic
     .normalize('NFKD')
     .replace(/[̀-ͯ]/g, '')
@@ -111,7 +113,10 @@ export function fileName(lesson: Lesson): string {
     .replace(/^[-. ]+|[-. ]+$/g, '')
     .slice(0, 60)
     .replace(/[-. ]+$/g, '');
-  const short = lesson.id.replace(/^l-/, '').replace(/[^A-Za-z0-9]/g, '').slice(0, 8) || hash53(lesson.id).slice(0, 8);
+  // longId: nur bei einem Namenszusammenstoss (zwei IDs mit gleichem Anfang und gleichem Thema).
+  const short = longId
+    ? hash53(lesson.id).slice(0, 8)
+    : lesson.id.replace(/^l-/, '').replace(/[^A-Za-z0-9]/g, '').slice(0, 8) || hash53(lesson.id).slice(0, 8);
   return `${slug || 'lesson'}-${short}.md`;
 }
 
@@ -173,6 +178,7 @@ export function readCachlyId(content: string): string | undefined {
 
 export function renderReadme(opts: { lessons: Lesson[]; syncedAt: Date; archived: number }): string {
   const { lessons, syncedAt, archived } = opts;
+  const brainsUrl = cachlyUrl('/brains', 'vault-readme');
   const stamp = syncedAt.toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
   const groups = new Map<string, Lesson[]>();
   for (const l of lessons) {
@@ -190,6 +196,7 @@ export function renderReadme(opts: { lessons: Lesson[]; syncedAt: Date; archived
     `> Lessons that no longer exist in cachly are moved to \`${ARCHIVE_DIR}/\`. Nothing is deleted.`,
     '',
   ];
+  lines.push(`Manage your Brain: <${brainsUrl}>`, '');
   if (archived > 0) lines.push(`Moved to \`${ARCHIVE_DIR}/\` in the last sync: ${archived}.`, '');
   for (const cat of [...groups.keys()].sort((a, b) => a.localeCompare(b))) {
     lines.push(`## ${cat.replace(/\s+/g, ' ')}`, '');
@@ -226,7 +233,9 @@ export function planSync(opts: {
   const wanted = new Set<string>();
 
   for (const lesson of lessons) {
-    const path = `${folder}/${fileName(lesson)}`;
+    let path = `${folder}/${fileName(lesson)}`;
+    // Zwei verschiedene Lektionen mit demselben Dateinamen ueberschrieben sich bei jedem Sync gegenseitig.
+    if (wanted.has(path)) path = `${folder}/${fileName(lesson, true)}`;
     wanted.add(path);
     const content = renderLesson(lesson);
     const have = byPath.get(path);

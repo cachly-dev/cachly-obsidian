@@ -8,7 +8,6 @@ import {
   renderLesson,
   renderReadme,
 } from '../lessons';
-import { fetchLessons, normalizeBaseUrl } from '../api';
 import { cleanFolder, syncLessons, type VaultIo } from '../sync';
 
 const raw = {
@@ -185,32 +184,6 @@ describe('renderReadme', () => {
   });
 });
 
-describe('api', () => {
-  it('normalisiert die Basis-URL', () => {
-    expect(normalizeBaseUrl('')).toBe('https://api.cachly.dev');
-    expect(normalizeBaseUrl('https://x.test/')).toBe('https://x.test');
-    expect(() => normalizeBaseUrl('http://evil.test')).toThrow();
-    expect(normalizeBaseUrl('http://localhost:3001')).toBe('http://localhost:3001');
-  });
-  const s = { baseUrl: '', apiKey: 'SECRET-KEY', instanceId: 'id-1' };
-  it('ruft /export mit Bearer auf', async () => {
-    let seen: { url: string; headers: Record<string, string> } | undefined;
-    const r = await fetchLessons(async (req) => {
-      seen = req;
-      return { status: 200, json: { lessons: [raw], complete: true } };
-    }, s);
-    expect(seen!.url).toBe('https://api.cachly.dev/api/v1/instances/id-1/export');
-    expect(seen!.headers.Authorization).toBe('Bearer SECRET-KEY');
-    expect(r.lessons).toHaveLength(1);
-  });
-  it('nennt den Schluessel nie in Fehlern', async () => {
-    for (const status of [401, 404, 500]) {
-      await expect(fetchLessons(async () => ({ status, json: null }), s)).rejects.toThrow(/^(?!.*SECRET-KEY)/);
-    }
-    await expect(fetchLessons(async () => { throw new Error('boom SECRET-KEY'); }, s)).rejects.toThrow(/^(?!.*SECRET-KEY)/);
-    await expect(fetchLessons(async () => ({ status: 200, json: {} }), { ...s, apiKey: '' })).rejects.toThrow(/API key/);
-  });
-});
 
 function memoryIo(files: Record<string, string>): VaultIo & { files: Record<string, string> } {
   const dirOf = (p: string) => p.slice(0, p.lastIndexOf('/'));

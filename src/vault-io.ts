@@ -7,7 +7,12 @@ export function vaultIo(app: App): VaultIo {
     let cur = '';
     for (const p of normalizePath(folder).split('/')) {
       cur = cur ? `${cur}/${p}` : p;
-      if (!app.vault.getFolderByPath(cur)) await app.vault.createFolder(cur);
+      if (app.vault.getFolderByPath(cur)) continue;
+      try {
+        await app.vault.createFolder(cur);
+      } catch {
+        // Der Ordner liegt auf der Platte, der Index kennt ihn noch nicht: kein Fehler.
+      }
     }
   };
   return {

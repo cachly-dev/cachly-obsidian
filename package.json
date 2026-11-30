@@ -1,6 +1,6 @@
 {
   "name": "cachly-obsidian",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "description": "Brings the lessons of a cachly Brain into a vault as Markdown notes (one way, read only).",
   "type": "module",
