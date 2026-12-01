@@ -109,7 +109,7 @@ export function checkKey(raw: string, place: LinkPlace = 'notice'): string {
 }
 
 function wait(ms: number): Promise<void> {
-  return new Promise((r) => setTimeout(r, ms));
+  return new Promise((r) => window.setTimeout(r, ms));
 }
 
 interface CallTiming {
@@ -119,9 +119,9 @@ interface CallTiming {
 
 async function call(request: RequestFn, url: string, key: string, t: CallTiming): Promise<HttpResponse> {
   const once = async (): Promise<HttpResponse> => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let timer: number | undefined;
     const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new CachlyError('timeout', 'cachly took too long to answer. Try again in a minute.')), t.timeoutMs);
+      timer = window.setTimeout(() => reject(new CachlyError('timeout', 'cachly took too long to answer. Try again in a minute.')), t.timeoutMs);
     });
     try {
       return await Promise.race([request({ url, method: 'GET', headers: { Authorization: `Bearer ${key}` }, throw: false }), timeout]);
@@ -129,7 +129,7 @@ async function call(request: RequestFn, url: string, key: string, t: CallTiming)
       if (e instanceof CachlyError) throw e;
       throw new CachlyError('network', 'Could not reach cachly. Check your internet connection (and the base URL in the cachly settings).');
     } finally {
-      if (timer !== undefined) clearTimeout(timer);
+      if (timer !== undefined) window.clearTimeout(timer);
     }
   };
   // Ein Wiederholungsversuch fuer Netzabriss und 502/503/504: die Abfrage liest nur.

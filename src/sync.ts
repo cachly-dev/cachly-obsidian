@@ -24,7 +24,7 @@ export interface SyncResult {
 export const DEFAULT_FOLDER = 'cachly';
 
 /** Zeichen, die in Ordnernamen auf Windows, Android oder iOS nicht gehen (und Link-Zeichen von Obsidian). */
-// eslint-disable-next-line no-control-regex
+// eslint-disable-next-line no-control-regex -- Steuerzeichen (U+0000 bis U+001F) sind in Ordnernamen verboten und muessen raus.
 const BAD_CHARS = /[\u0000-\u001f:*?"<>|#^[\]]/g;
 
 /** Macht aus der Eingabe einen sicheren Ordnerpfad im Vault. Unbrauchbar: Standardordner. */
@@ -39,7 +39,7 @@ export function cleanFolder(raw: string): string {
 }
 
 function pause(): Promise<void> {
-  return new Promise((r) => setTimeout(r, 0));
+  return new Promise((r) => window.setTimeout(r, 0));
 }
 
 export async function syncLessons(

@@ -35,7 +35,7 @@ If cachly reports that an export is incomplete, the plugin writes what it got an
 
 1. You need a cachly account and a Brain. A free plan exists: <https://cachly.dev/sign-up?utm_source=obsidian&utm_medium=plugin&utm_campaign=readme>. Create the key at <https://cachly.dev/setup-ai?utm_source=obsidian&utm_medium=plugin&utm_campaign=readme>.
 2. Install the plugin and open its settings (or run the command **Set up**).
-3. Paste your **API key**. The plugin lists your Brains: one Brain is selected automatically, several appear in a dropdown. A Brain that is not in the list (for example shared with you) can be added by its **Brain ID** under *More options*.
+3. Paste your **API key**. The plugin lists your Brains: one Brain is selected automatically, several appear in a dropdown. A Brain that is not in the list (for example shared with you) can be added by its **Brain ID** under *Advanced*.
 4. Click **Sync now**. Leave the base URL at `https://api.cachly.dev`.
 
 If something goes wrong, the message says what to do next: a wrong key, a deleted Brain, no connection or a server pause each have their own text.

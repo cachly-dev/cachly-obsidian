@@ -7,6 +7,7 @@ export default defineConfig({
   // not conflict" ab, bevor ein Test laeuft.
   test: {
     include: ['src/__tests__/**/*.test.ts'],
+    setupFiles: ['./vitest.setup.ts'],
     poolOptions: { threads: { minThreads: 1 }, forks: { minForks: 1 } },
   },
 });

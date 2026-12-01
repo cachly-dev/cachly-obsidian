@@ -11,7 +11,6 @@ import {
 } from './api';
 import { cachlyUrl } from './links';
 import type CachlyPlugin from './main';
-import { DEFAULT_SETTINGS, type CachlySettings } from './config';
 import { DEFAULT_FOLDER } from './sync';
 
 export class CachlySettingTab extends PluginSettingTab {
@@ -101,7 +100,7 @@ export class CachlySettingTab extends PluginSettingTab {
     this.renderSyncStatus();
 
     // Weitere Einstellungen
-    new Setting(containerEl).setName('More options').setHeading();
+    new Setting(containerEl).setName('Advanced').setHeading();
 
     new Setting(containerEl)
       .setName('Brain ID')
