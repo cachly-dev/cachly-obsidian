@@ -132,7 +132,7 @@ export default class CachlyPlugin extends Plugin {
       this.settings.lastSyncText = msg.text.replace(/^cachly:\s*/, '');
       await this.saveSettings();
       progress?.hide();
-      if (manual || result.created || result.updated || result.archived || !result.complete) {
+      if (manual || result.created || result.updated || result.archived || result.hubsChanged || !result.complete) {
         this.notify(msg.text, msg.link);
       }
     } catch (e) {

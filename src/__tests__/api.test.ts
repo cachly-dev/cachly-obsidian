@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CachlyError, cleanKey, fetchBrains, fetchLessons, isValidInstanceId, isValidKey, normalizeBaseUrl, type RequestFn } from '../api';
-import { sanitizeSettings } from '../config';
+import { brainHint, sanitizeSettings } from '../config';
 import { cachlyUrl } from '../links';
 import { cleanFolder, summaryNotice, syncLessons } from '../sync';
 import { fileName, planSync, renderReadme, type Lesson } from '../lessons';
@@ -211,7 +211,7 @@ describe('Namenszusammenstoss', () => {
 });
 
 describe('Meldung nach dem Sync', () => {
-  const base = { total: 0, created: 0, updated: 0, unchanged: 0, archived: 0, complete: true };
+  const base = { total: 0, created: 0, updated: 0, unchanged: 0, archived: 0, hubs: 0, hubsChanged: 0, complete: true };
   it('Brain ohne Lektionen: sagt, was zu tun ist, mit Link', () => {
     const m = summaryNotice(base);
     expect(m.text).toContain('no lessons yet');
@@ -222,6 +222,9 @@ describe('Meldung nach dem Sync', () => {
   });
   it('mit Lektionen: normale Zusammenfassung', () => {
     expect(summaryNotice({ ...base, total: 3, created: 3 }).text).toBe('cachly: 3 lessons, 3 new, 0 updated, 0 archived.');
+  });
+  it('mit Hubs: nennt ihre Zahl', () => {
+    expect(summaryNotice({ ...base, total: 3, created: 3, hubs: 4, hubsChanged: 4 }).text).toBe('cachly: 3 lessons, 3 new, 0 updated, 0 archived, 4 hubs.');
   });
 });
 
@@ -244,5 +247,15 @@ describe('Grosses Brain', () => {
     expect(r1.created).toBe(1200);
     const r2 = await syncLessons(io, { lessons, complete: true }, 'cachly');
     expect(r2).toMatchObject({ created: 0, updated: 0, archived: 0, unchanged: 1200 });
+  });
+});
+
+describe('Hinweis unter Schritt 2', () => {
+  it('ohne Schluessel: einfuegen', () => {
+    expect(brainHint('')).toBe('Paste your API key first.');
+    expect(brainHint('  ')).toBe('Paste your API key first.');
+  });
+  it('mit abgelehntem Schluessel: oben beheben', () => {
+    expect(brainHint('cky_abc')).toBe('Fix the key above first.');
   });
 });

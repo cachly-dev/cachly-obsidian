@@ -49,3 +49,8 @@ export function sanitizeSettings(raw: unknown): CachlySettings {
     lastSyncText: str(r.lastSyncText, ''),
   };
 }
+
+/** Hinweis unter Schritt 2, wenn noch kein Brain gewaehlt werden kann. Ohne Schluessel: einfuegen; mit abgelehntem Schluessel: oben beheben. */
+export function brainHint(apiKey: string): string {
+  return apiKey.trim() ? 'Fix the key above first.' : 'Paste your API key first.';
+}

@@ -25,6 +25,18 @@ What the built-in memory of an AI vendor keeps is your preferences. cachly keeps
 - Lessons that no longer exist in cachly are moved to `cachly/_archiv/`. Nothing is deleted.
 - Your own notes in the folder (notes without `cachly_id`) are never touched.
 
+## Graph view
+
+Lessons link to hub notes, so the graph view shows a network instead of a star:
+
+- **Topic hub** `cachly/topics/<prefix>.md`: the part of the topic before the first `:` (`deploy:staging-migrate-first` links to `deploy`). Topics without `:` get no topic hub.
+- **Author hub** `cachly/people/<author>.md`: only when the lesson carries an `author` in cachly.
+- **File hub** `cachly/files/<slug>.md`: one per file path of the lesson (`src/pay/client.ts` becomes `src-pay-client-ts`, shown as `src/pay/client.ts`). Windows paths with backslashes give the same hub.
+
+A lesson note then reads, for example: `Topic: [[cachly/topics/deploy|deploy]]` and `- [[cachly/files/src-pay-client-ts|src/pay/client.ts]]`. Each hub note has `cachly_hub: true` in its front matter and lists the linked lessons.
+
+The plugin manages only notes with `cachly_id` or `cachly_hub: true`. Hubs that no lesson links to any more are moved to `cachly/_archiv/`, like lessons. If a note of yours already sits at a hub path, it stays untouched and the hub is written next to it as `<name>-cachly.md`. Tip: filter the graph by the folder `cachly/` or by the property `cachly_hub` to show or hide hubs.
+
 ## One way only
 
 The sync goes from cachly into the vault, never back. Every sync overwrites the lesson notes in the target folder with the current state in cachly. Edit a lesson in cachly, not in the vault; changes made in the vault are lost at the next sync. To keep your own notes about a lesson, put them in a note outside the target folder and link to the lesson.

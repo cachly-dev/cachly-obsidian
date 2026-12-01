@@ -1,4 +1,4 @@
-import { App, PluginSettingTab, Setting, type TextComponent } from 'obsidian';
+import { App, PluginSettingTab, Setting, type SettingDefinitionItem, type TextComponent } from 'obsidian';
 import {
   CachlyError,
   DEFAULT_BASE_URL,
@@ -11,7 +11,15 @@ import {
 } from './api';
 import { cachlyUrl } from './links';
 import type CachlyPlugin from './main';
+import { brainHint } from './config';
 import { DEFAULT_FOLDER } from './sync';
+
+interface SettingRow {
+  name: string;
+  desc?: string;
+  aliases?: string[];
+  build: (setting: Setting) => void;
+}
 
 export class CachlySettingTab extends PluginSettingTab {
   private plugin: CachlyPlugin;
@@ -19,9 +27,9 @@ export class CachlySettingTab extends PluginSettingTab {
   private keyTimer: number | null = null;
   private keyStatusEl: HTMLElement | null = null;
   private brainStatusEl: HTMLElement | null = null;
-  private brainSlot: HTMLElement | null = null;
   private syncStatusEl: HTMLElement | null = null;
   private idText: TextComponent | null = null;
+  private brainSetting: Setting | null = null;
 
   constructor(app: App, plugin: CachlyPlugin) {
     super(app, plugin);
@@ -44,127 +52,198 @@ export class CachlySettingTab extends PluginSettingTab {
     }
   }
 
+  /** Einstellungs-Zeilen, einmal beschrieben: fuer Obsidian ab 1.13 deklarativ (Suche), davor ueber display(). */
+  private rows(): { heading?: string; items: SettingRow[] }[] {
+    const s = this.plugin.settings;
+    return [
+      {
+        heading: 'Get started in 3 steps',
+        items: [
+          {
+            name: '1. Get a free cachly account and API key',
+            desc: 'cachly keeps what your AI tools learn. This plugin shows it as notes. Then paste your key below.',
+            aliases: ['account', 'sign up', 'register'],
+            build: (setting) => {
+              setting.descEl.appendText(' ');
+              setting.descEl.createEl('a', { text: 'Get a free key', href: cachlyUrl('/setup-ai', 'settings') });
+              setting.descEl.appendText(' (a few clicks).');
+            },
+          },
+          {
+            name: 'API key',
+            desc: 'Starts with cky_. It is saved as plain text in this plugin data file (data.json) in your vault, so keep that file out of public repositories.',
+            aliases: ['token', 'secret', 'cky_'],
+            build: (setting) => {
+              setting.addText((t) => {
+                t.inputEl.type = 'password';
+                t.inputEl.autocomplete = 'off';
+                t.setPlaceholder('cky_...')
+                  .setValue(s.apiKey)
+                  .onChange(async (v) => {
+                    s.apiKey = cleanKey(v);
+                    await this.plugin.saveSettings();
+                    this.brains = null;
+                    this.onKeyChanged();
+                  });
+              });
+              this.keyStatusEl = setting.descEl.createDiv();
+            },
+          },
+        ],
+      },
+      {
+        heading: '2. Pick your Brain',
+        items: [
+          {
+            name: 'Brain',
+            desc: 'The Brain whose lessons become notes.',
+            aliases: ['instance'],
+            build: (setting) => {
+              this.brainSetting = setting;
+              this.brainStatusEl = setting.descEl.createDiv();
+            },
+          },
+        ],
+      },
+      {
+        heading: '3. Sync',
+        items: [
+          {
+            name: 'Sync lessons now',
+            aliases: ['fetch', 'update'],
+            build: (setting) => {
+              setting.addButton((b) =>
+                b
+                  .setButtonText('Sync now')
+                  .setCta()
+                  .onClick(async () => {
+                    b.setDisabled(true);
+                    try {
+                      await this.plugin.sync(true);
+                    } finally {
+                      b.setDisabled(false);
+                      this.renderSyncStatus();
+                    }
+                  }),
+              );
+              this.syncStatusEl = setting.descEl;
+              this.renderSyncStatus();
+            },
+          },
+        ],
+      },
+      {
+        heading: 'Advanced',
+        items: [
+          {
+            name: 'Brain ID',
+            desc: 'Filled in when you pick a Brain above. Paste an ID here for a Brain that is not in the list, for example one shared with you.',
+            aliases: ['instance id', 'uuid'],
+            build: (setting) => {
+              setting.addText((t) => {
+                this.idText = t;
+                t.setPlaceholder('00000000-0000-0000-0000-000000000000')
+                  .setValue(s.instanceId)
+                  .onChange(async (v) => {
+                    s.instanceId = cleanInstanceId(v);
+                    s.brainName = '';
+                    await this.plugin.saveSettings();
+                    if (s.instanceId && !isValidInstanceId(s.instanceId)) this.say(this.brainStatusEl, 'This does not look like a Brain ID (a UUID such as 123e4567-e89b-42d3-a456-426614174000).');
+                    else this.renderBrainStatus();
+                  });
+              });
+            },
+          },
+          {
+            name: 'Target folder',
+            desc: 'Folder in your vault for the lesson notes. Notes in it are overwritten at every sync.',
+            aliases: ['directory', 'path'],
+            build: (setting) => {
+              setting.addText((t) =>
+                t
+                  .setPlaceholder(DEFAULT_FOLDER)
+                  .setValue(s.folder)
+                  .onChange(async (v) => {
+                    s.folder = v.trim() || DEFAULT_FOLDER;
+                    await this.plugin.saveSettings();
+                  }),
+              );
+            },
+          },
+          {
+            name: 'Automatic sync',
+            desc: 'How often to fetch lessons in the background. It also runs once when Obsidian starts.',
+            aliases: ['interval', 'schedule'],
+            build: (setting) => {
+              setting.addDropdown((d) =>
+                d
+                  .addOption('0', 'Off')
+                  .addOption('15', 'Every 15 minutes')
+                  .addOption('60', 'Every 60 minutes')
+                  .addOption('360', 'Every 6 hours')
+                  .setValue(String(s.autoSyncMinutes))
+                  .onChange(async (v) => {
+                    s.autoSyncMinutes = Number(v);
+                    await this.plugin.saveSettings();
+                    this.plugin.scheduleAutoSync();
+                  }),
+              );
+            },
+          },
+          {
+            name: 'Base URL',
+            desc: 'Only change this for a self-hosted cachly.',
+            aliases: ['server', 'self-hosted'],
+            build: (setting) => {
+              setting.addText((t) =>
+                t
+                  .setPlaceholder(DEFAULT_BASE_URL)
+                  .setValue(s.baseUrl)
+                  .onChange(async (v) => {
+                    s.baseUrl = v.trim() || DEFAULT_BASE_URL;
+                    await this.plugin.saveSettings();
+                    this.brains = null;
+                  }),
+              );
+              // Letzte Zeile ist gebaut: Brain-Liste und Schluesselstatus nachziehen.
+              this.renderBrainPicker();
+              this.renderBrainStatus();
+              this.onKeyChanged(0);
+            },
+          },
+        ],
+      },
+    ];
+  }
+
+  /**
+   * Deklarative Einstellungen (Obsidian ab 1.13): machen sie in der Einstellungs-Suche auffindbar.
+   * Aeltere Versionen kennen die Methode nicht und nutzen display().
+   */
+  getSettingDefinitions(): SettingDefinitionItem[] {
+    return this.rows().map((g) => ({
+      type: 'group' as const,
+      heading: g.heading,
+      items: g.items.map((r) => ({
+        name: r.name,
+        desc: r.desc,
+        aliases: r.aliases,
+        render: (setting: Setting) => r.build(setting),
+      })),
+    }));
+  }
+
   display(): void {
     const { containerEl } = this;
     containerEl.empty();
-    const s = this.plugin.settings;
-
-    new Setting(containerEl).setName('Get started in 3 steps').setHeading();
-    const intro = new Setting(containerEl).setName('1. Get a free cachly account and API key');
-    intro.descEl.appendText('cachly keeps what your AI tools learn. This plugin shows it as notes. ');
-    intro.descEl.createEl('a', { text: 'Get a free key', href: cachlyUrl('/setup-ai', 'settings') });
-    intro.descEl.appendText(' (a few clicks), then paste it below.');
-
-    // Schritt 1: Schluessel
-    const keySetting = new Setting(containerEl)
-      .setName('API key')
-      .setDesc('Starts with cky_. It is saved as plain text in this plugin data file (data.json) in your vault, so keep that file out of public repositories.')
-      .addText((t) => {
-        t.inputEl.type = 'password';
-        t.inputEl.autocomplete = 'off';
-        t.setPlaceholder('cky_...')
-          .setValue(s.apiKey)
-          .onChange(async (v) => {
-            s.apiKey = cleanKey(v);
-            await this.plugin.saveSettings();
-            this.brains = null;
-            this.onKeyChanged();
-          });
-      });
-    this.keyStatusEl = keySetting.descEl.createDiv();
-
-    // Schritt 2: Brain
-    new Setting(containerEl).setName('2. Pick your Brain').setHeading();
-    this.brainSlot = containerEl.createDiv();
-    this.brainStatusEl = containerEl.createDiv({ cls: 'setting-item-description' });
-
-    // Schritt 3: Sync
-    new Setting(containerEl).setName('3. Sync').setHeading();
-    const syncSetting = new Setting(containerEl)
-      .setName('Sync lessons now')
-      .addButton((b) =>
-        b
-          .setButtonText('Sync now')
-          .setCta()
-          .onClick(async () => {
-            b.setDisabled(true);
-            try {
-              await this.plugin.sync(true);
-            } finally {
-              b.setDisabled(false);
-              this.renderSyncStatus();
-            }
-          }),
-      );
-    this.syncStatusEl = syncSetting.descEl;
-    this.renderSyncStatus();
-
-    // Weitere Einstellungen
-    new Setting(containerEl).setName('Advanced').setHeading();
-
-    new Setting(containerEl)
-      .setName('Brain ID')
-      .setDesc('Filled in when you pick a Brain above. Paste an ID here for a Brain that is not in the list, for example one shared with you.')
-      .addText((t) => {
-        this.idText = t;
-        t.setPlaceholder('00000000-0000-0000-0000-000000000000')
-          .setValue(s.instanceId)
-          .onChange(async (v) => {
-            s.instanceId = cleanInstanceId(v);
-            s.brainName = '';
-            await this.plugin.saveSettings();
-            if (s.instanceId && !isValidInstanceId(s.instanceId)) this.say(this.brainStatusEl, 'This does not look like a Brain ID (a UUID such as 123e4567-e89b-42d3-a456-426614174000).');
-            else this.renderBrainStatus();
-          });
-      });
-
-    new Setting(containerEl)
-      .setName('Target folder')
-      .setDesc('Folder in your vault for the lesson notes. Notes in it are overwritten at every sync.')
-      .addText((t) =>
-        t
-          .setPlaceholder(DEFAULT_FOLDER)
-          .setValue(s.folder)
-          .onChange(async (v) => {
-            s.folder = v.trim() || DEFAULT_FOLDER;
-            await this.plugin.saveSettings();
-          }),
-      );
-
-    new Setting(containerEl)
-      .setName('Automatic sync')
-      .setDesc('How often to fetch lessons in the background. It also runs once when Obsidian starts.')
-      .addDropdown((d) =>
-        d
-          .addOption('0', 'Off')
-          .addOption('15', 'Every 15 minutes')
-          .addOption('60', 'Every 60 minutes')
-          .addOption('360', 'Every 6 hours')
-          .setValue(String(s.autoSyncMinutes))
-          .onChange(async (v) => {
-            s.autoSyncMinutes = Number(v);
-            await this.plugin.saveSettings();
-            this.plugin.scheduleAutoSync();
-          }),
-      );
-
-    new Setting(containerEl)
-      .setName('Base URL')
-      .setDesc('Only change this for a self-hosted cachly.')
-      .addText((t) =>
-        t
-          .setPlaceholder(DEFAULT_BASE_URL)
-          .setValue(s.baseUrl)
-          .onChange(async (v) => {
-            s.baseUrl = v.trim() || DEFAULT_BASE_URL;
-            await this.plugin.saveSettings();
-            this.brains = null;
-          }),
-      );
-
-    this.renderBrainPicker();
-    this.renderBrainStatus();
-    this.onKeyChanged(0);
+    for (const g of this.rows()) {
+      if (g.heading) new Setting(containerEl).setName(g.heading).setHeading();
+      for (const r of g.items) {
+        const setting = new Setting(containerEl).setName(r.name);
+        if (r.desc) setting.setDesc(r.desc);
+        r.build(setting);
+      }
+    }
   }
 
   private renderSyncStatus(): void {
@@ -192,7 +271,7 @@ export class CachlySettingTab extends PluginSettingTab {
     if (!s.apiKey) {
       this.say(this.keyStatusEl, '');
       this.renderBrainPicker();
-      this.say(this.brainStatusEl, 'Paste your API key first.');
+      this.say(this.brainStatusEl, brainHint(s.apiKey));
       return;
     }
     if (!isValidKey(s.apiKey)) {
@@ -201,6 +280,7 @@ export class CachlySettingTab extends PluginSettingTab {
         url: cachlyUrl('/setup-ai', 'settings'),
       });
       this.renderBrainPicker();
+      this.say(this.brainStatusEl, brainHint(s.apiKey));
       return;
     }
     this.say(this.keyStatusEl, 'Key format looks right. Checking it with cachly...');
@@ -247,32 +327,30 @@ export class CachlySettingTab extends PluginSettingTab {
       this.brains = null;
       this.say(this.keyStatusEl, err ? err.message : 'Could not check the key.', err?.link);
       this.renderBrainPicker();
+      this.say(this.brainStatusEl, brainHint(s.apiKey));
     }
   }
 
-  /** Dropdown mit Namen, sobald die Liste da ist. Vorher bleibt der Platz leer. */
+  /** Dropdown mit Namen, sobald die Liste da ist. Vorher bleibt die Zeile ohne Auswahl. */
   private renderBrainPicker(): void {
-    const slot = this.brainSlot;
-    if (!slot) return;
-    slot.empty();
+    const setting = this.brainSetting;
+    if (!setting) return;
+    setting.controlEl.empty();
     const s = this.plugin.settings;
     const list = this.brains;
     if (!list || list.length === 0) return;
-    new Setting(slot)
-      .setName('Brain')
-      .setDesc('The Brain whose lessons become notes.')
-      .addDropdown((d) => {
-        if (!s.instanceId) d.addOption('', 'Choose a Brain...');
-        else if (!list.some((b) => b.id === s.instanceId)) d.addOption(s.instanceId, s.brainName || s.instanceId);
-        for (const b of list) d.addOption(b.id, b.status && b.status !== 'running' ? `${b.name} (${b.status})` : b.name);
-        d.setValue(s.instanceId).onChange(async (v) => {
-          const b = list.find((x) => x.id === v);
-          s.instanceId = v;
-          s.brainName = b ? b.name : '';
-          await this.plugin.saveSettings();
-          this.idText?.setValue(s.instanceId);
-          this.say(this.brainStatusEl, b ? `Selected: ${b.name}. Next: Sync now.` : '');
-        });
+    setting.addDropdown((d) => {
+      if (!s.instanceId) d.addOption('', 'Choose a Brain...');
+      else if (!list.some((b) => b.id === s.instanceId)) d.addOption(s.instanceId, s.brainName || s.instanceId);
+      for (const b of list) d.addOption(b.id, b.status && b.status !== 'running' ? `${b.name} (${b.status})` : b.name);
+      d.setValue(s.instanceId).onChange(async (v) => {
+        const b = list.find((x) => x.id === v);
+        s.instanceId = v;
+        s.brainName = b ? b.name : '';
+        await this.plugin.saveSettings();
+        this.idText?.setValue(s.instanceId);
+        this.say(this.brainStatusEl, b ? `Selected: ${b.name}. Next: Sync now.` : '');
       });
+    });
   }
 }

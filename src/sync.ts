@@ -1,5 +1,5 @@
 import { cachlyUrl } from './links';
-import { ARCHIVE_DIR, planSync, renderReadme, type ExistingFile, type Lesson } from './lessons';
+import { ARCHIVE_DIR, HUB_DIRS, foreignPaths, planSync, renderContext, renderReadme, type ExistingFile, type Lesson } from './lessons';
 
 /** Was der Sync vom Vault braucht. In Obsidian ueber die Vault-API, im Probelauf ueber fs. */
 export interface VaultIo {
@@ -17,6 +17,9 @@ export interface SyncResult {
   updated: number;
   unchanged: number;
   archived: number;
+  /** Knoten-Notizen (Thema, Autor, Datei): Anzahl nach dem Sync und wie viele davon neu, geaendert oder archiviert wurden. */
+  hubs: number;
+  hubsChanged: number;
   complete: boolean;
   note?: string;
 }
@@ -52,11 +55,14 @@ export async function syncLessons(
   const readme = `${folder}/README.md`;
 
   const existing: ExistingFile[] = [];
-  for (const path of await io.listFiles(folder)) {
-    if (!path.endsWith('.md') || path === readme) continue;
-    // Ausserhalb von Obsidian geloeschte Notizen kennt der Index noch, read wirft dann ENOENT.
-    // Leerer Inhalt heisst: die Lektion wird neu geschrieben, der Lauf bricht nicht ab.
-    existing.push({ path, content: await io.read(path).catch(() => '') });
+  const dirs = [folder, ...Object.values(HUB_DIRS).map((d) => `${folder}/${d}`)];
+  for (const dir of dirs) {
+    for (const path of await io.listFiles(dir)) {
+      if (!path.endsWith('.md') || path === readme) continue;
+      // Ausserhalb von Obsidian geloeschte Notizen kennt der Index noch, read wirft dann ENOENT.
+      // Leerer Inhalt heisst: die Notiz wird neu geschrieben, der Lauf bricht nicht ab.
+      existing.push({ path, content: await io.read(path).catch(() => '') });
+    }
   }
   const archiveNames = (await io.listFiles(`${folder}/${ARCHIVE_DIR}`)).map((p) => p.slice(p.lastIndexOf('/') + 1));
 
@@ -79,14 +85,27 @@ export async function syncLessons(
     await io.move(m.from, m.to);
     if (++n % 50 === 0) await pause();
   }
-  await io.write(readme, renderReadme({ lessons: data.lessons, syncedAt: now, archived: plan.archive.length }));
+  const lessonCount = (xs: { hub?: boolean }[]): number => xs.filter((x) => !x.hub).length;
+  const hubsChanged = plan.create.length + plan.update.length + plan.archive.length -
+    lessonCount(plan.create) - lessonCount(plan.update) - lessonCount(plan.archive);
+  await io.write(
+    readme,
+    renderReadme({
+      lessons: data.lessons,
+      syncedAt: now,
+      archived: lessonCount(plan.archive),
+      ...renderContext(data.lessons, folder, foreignPaths(existing)),
+    }),
+  );
 
   return {
     total: data.lessons.length,
-    created: plan.create.length,
-    updated: plan.update.length,
-    unchanged: plan.unchanged.length,
-    archived: plan.archive.length,
+    created: lessonCount(plan.create),
+    updated: lessonCount(plan.update),
+    unchanged: data.lessons.length - lessonCount(plan.create) - lessonCount(plan.update),
+    archived: lessonCount(plan.archive),
+    hubs: plan.hubCount,
+    hubsChanged,
     complete: data.complete,
     note: data.note,
   };
@@ -105,7 +124,7 @@ export function summaryNotice(r: SyncResult): { text: string; link?: { text: str
 }
 
 export function summary(r: SyncResult): string {
-  const parts = [`${r.total} lessons`, `${r.created} new`, `${r.updated} updated`, `${r.archived} archived`];
+  const parts = [`${r.total} lessons`, `${r.created} new`, `${r.updated} updated`, `${r.archived} archived`, ...(r.hubs > 0 ? [`${r.hubs} hubs`] : [])];
   const base = `cachly: ${parts.join(', ')}.`;
   return r.complete ? base : `${base} The export was incomplete, so nothing was archived. ${r.note ?? ''}`.trim();
 }
