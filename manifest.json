@@ -1,7 +1,7 @@
 {
   "id": "cachly",
   "name": "cachly",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "minAppVersion": "1.5.7",
   "description": "Sync your team's cachly Brain as Markdown notes, and optionally push rules and decisions from an opt-in folder back to Claude Code, Cursor, Copilot, Antigravity and JetBrains.",
   "author": "cachly",

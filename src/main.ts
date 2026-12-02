@@ -36,7 +36,11 @@ const request: RequestFn = async (req) => {
   return { status: res.status, json, headers: res.headers };
 };
 
-/** Ja/Nein-Frage mit zwei Knoepfen. Schliessen ohne Klick zaehlt als Nein. */
+/**
+ * Ja/Nein-Frage mit zwei Knoepfen. Schliessen ohne Klick zaehlt als Nein.
+ * Der Fokus liegt auf Cancel: Obsidian fokussiert sonst den ersten Knopf, und ein
+ * versehentliches Enter haette die Notiz hochgeladen (Praxistest 02.12.2026, Obsidian 1.15.1).
+ */
 class AskModal extends Modal {
   private answer = false;
   constructor(
@@ -54,7 +58,11 @@ class AskModal extends Modal {
       this.answer = true;
       this.close();
     });
-    row.createEl('button', { text: 'Cancel' }).addEventListener('click', () => this.close());
+    const cancel = row.createEl('button', { text: 'Cancel' });
+    cancel.addEventListener('click', () => this.close());
+    cancel.focus();
+    // Obsidian setzt den Anfangsfokus erst nach onOpen; danach noch einmal.
+    window.setTimeout(() => cancel.focus(), 0);
   }
   onClose(): void {
     this.contentEl.empty();
