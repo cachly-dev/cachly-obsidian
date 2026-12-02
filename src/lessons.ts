@@ -69,12 +69,30 @@ export function hash53(s: string): string {
   return n.toString(16).padStart(14, '0');
 }
 
+/** Die Marke, die der Tuersteher beim Speichern an eine verdaechtige Lektion haengt. */
+export const VERDACHT_TAG = 'tuersteher:verdacht';
+export const WITHHELD_NOTICE =
+  '1 lesson withheld: flagged at write time as a possible instruction. The owner can review it in the dashboard.';
+
 /** Macht aus einem Rohdatensatz der API eine Lektion. Ohne Thema: Platzhalter, nichts wird verworfen. */
 export function parseLesson(raw: unknown): Lesson | null {
   if (typeof raw !== 'object' || raw === null) return null;
   const r = raw as Record<string, unknown>;
   const topic = text(r.topic) ?? '(no topic)';
   const id = text(r.id) ?? `l-${hash53(topic)}`;
+  // Beim Speichern als verdaechtig markiert (Tag tuersteher:verdacht): der Vault wird von KI-Werkzeugen
+  // gelesen, also landet nur ein Platzhalter ohne Thema, Text, Befehle und Pfade dort (Beschluss 01.12.2026).
+  // Die Lektion bleibt im Brain; das Dashboard zeigt sie markiert.
+  if (list(r.tags).includes(VERDACHT_TAG)) {
+    return {
+      id,
+      topic: '(withheld lesson)',
+      whatWorked: WITHHELD_NOTICE,
+      filePaths: [],
+      commands: [],
+      tags: ['withheld'],
+    };
+  }
   return {
     id,
     topic,

@@ -12,7 +12,8 @@ import {
 import { cachlyUrl } from './links';
 import type CachlyPlugin from './main';
 import { brainHint } from './config';
-import { DEFAULT_FOLDER } from './sync';
+import { SHARED_DEFAULT, cleanSharedFolder } from './push';
+import { DEFAULT_FOLDER, cleanFolder } from './sync';
 
 interface SettingRow {
   name: string;
@@ -28,6 +29,7 @@ export class CachlySettingTab extends PluginSettingTab {
   private keyStatusEl: HTMLElement | null = null;
   private brainStatusEl: HTMLElement | null = null;
   private syncStatusEl: HTMLElement | null = null;
+  private pushStatusEl: HTMLElement | null = null;
   private idText: TextComponent | null = null;
   private brainSetting: Setting | null = null;
 
@@ -213,7 +215,97 @@ export class CachlySettingTab extends PluginSettingTab {
           },
         ],
       },
+      {
+        heading: 'Two-way sync (Obsidian to Brain)',
+        items: [
+          {
+            name: 'Enable pushing notes to Brain',
+            desc: 'Off by default. When on, only notes in the shared folder or with cachly_sync: true in their properties are uploaded. The rest of your vault never leaves your machine.',
+            aliases: ['push', 'upload', 'two-way'],
+            build: (setting) => {
+              setting.addToggle((t) =>
+                t.setValue(s.pushEnabled).onChange(async (v) => {
+                  s.pushEnabled = v;
+                  await this.plugin.saveSettings();
+                  this.renderPushStatus();
+                }),
+              );
+            },
+          },
+          {
+            name: 'Shared notes folder',
+            desc: 'Notes in this folder are candidates for upload. It must not be the target folder.',
+            aliases: ['inbox', 'shared'],
+            build: (setting) => {
+              setting.addText((t) =>
+                t
+                  .setPlaceholder(SHARED_DEFAULT)
+                  .setValue(s.sharedFolder)
+                  .onChange(async (v) => {
+                    s.sharedFolder = cleanSharedFolder(v, cleanFolder(s.folder));
+                    await this.plugin.saveSettings();
+                    this.renderPushStatus();
+                  }),
+              );
+            },
+          },
+          {
+            name: 'Auto-push on save (3 s delay)',
+            desc: 'Uploads an opted-in note 3 seconds after you stop editing it. Only works when pushing is enabled. Test with the command first.',
+            aliases: ['autosave', 'debounce'],
+            build: (setting) => {
+              setting.addToggle((t) =>
+                t.setValue(s.autoPushOnSave).onChange(async (v) => {
+                  s.autoPushOnSave = v;
+                  await this.plugin.saveSettings();
+                }),
+              );
+            },
+          },
+          {
+            name: 'Default visibility',
+            desc: 'Team: your team sees the lesson. Private: only you. A note can override this with cachly_visibility.',
+            aliases: ['team', 'private'],
+            build: (setting) => {
+              setting.addDropdown((d) =>
+                d
+                  .addOption('team', 'Team')
+                  .addOption('private', 'Private')
+                  .setValue(s.defaultVisibility)
+                  .onChange(async (v) => {
+                    s.defaultVisibility = v === 'private' ? 'private' : 'team';
+                    await this.plugin.saveSettings();
+                  }),
+              );
+            },
+          },
+          {
+            name: 'Author name',
+            desc: 'Optional. Leave empty to use the name of your cachly account.',
+            aliases: ['author'],
+            build: (setting) => {
+              setting.addText((t) =>
+                t.setValue(s.authorName).onChange(async (v) => {
+                  s.authorName = v.trim();
+                  await this.plugin.saveSettings();
+                }),
+              );
+              this.pushStatusEl = setting.descEl.createDiv();
+              this.renderPushStatus();
+            },
+          },
+        ],
+      },
     ];
+  }
+
+  private renderPushStatus(): void {
+    const s = this.plugin.settings;
+    const n = Object.keys(s.pushHashes).length;
+    this.say(
+      this.pushStatusEl,
+      s.pushEnabled ? `${n} notes synced to Brain · rest of vault untouched` : 'Pushing is off. Nothing is uploaded.',
+    );
   }
 
   /**

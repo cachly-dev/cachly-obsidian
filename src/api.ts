@@ -4,8 +4,10 @@ import { cachlyUrl, type LinkPlace } from './links';
 /** Die Form, die `requestUrl` aus der Obsidian-API und der Adapter im Probelauf gemeinsam haben. */
 export interface HttpRequest {
   url: string;
-  method: 'GET';
+  method: 'GET' | 'POST';
   headers: Record<string, string>;
+  /** Nur bei POST: JSON-Text. */
+  body?: string;
   throw: false;
 }
 export interface HttpResponse {
@@ -117,14 +119,23 @@ interface CallTiming {
   retryDelayMs: number;
 }
 
-async function call(request: RequestFn, url: string, key: string, t: CallTiming): Promise<HttpResponse> {
+interface CallInit {
+  method?: 'GET' | 'POST';
+  body?: string;
+}
+
+async function call(request: RequestFn, url: string, key: string, t: CallTiming, init: CallInit = {}): Promise<HttpResponse> {
+  const post = init.method === 'POST';
   const once = async (): Promise<HttpResponse> => {
     let timer: number | undefined;
     const timeout = new Promise<never>((_, reject) => {
       timer = window.setTimeout(() => reject(new CachlyError('timeout', 'cachly took too long to answer. Try again in a minute.')), t.timeoutMs);
     });
     try {
-      return await Promise.race([request({ url, method: 'GET', headers: { Authorization: `Bearer ${key}` }, throw: false }), timeout]);
+      const req: HttpRequest = post
+        ? { url, method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: init.body ?? '', throw: false }
+        : { url, method: 'GET', headers: { Authorization: `Bearer ${key}` }, throw: false };
+      return await Promise.race([request(req), timeout]);
     } catch (e) {
       if (e instanceof CachlyError) throw e;
       throw new CachlyError('network', 'Could not reach cachly. Check your internet connection (and the base URL in the cachly settings).');
@@ -132,6 +143,8 @@ async function call(request: RequestFn, url: string, key: string, t: CallTiming)
       if (timer !== undefined) window.clearTimeout(timer);
     }
   };
+  // POST wird nie wiederholt: ohne Idempotenz-Schluessel koennte ein zweiter Versuch doppelt schreiben.
+  if (post) return once();
   // Ein Wiederholungsversuch fuer Netzabriss und 502/503/504: die Abfrage liest nur.
   let res: HttpResponse;
   try {
@@ -157,13 +170,15 @@ function retryAfter(res: HttpResponse): string {
 }
 
 /** Macht aus einer Fehlerantwort einen Fehler mit naechstem Schritt. */
-function failFor(res: HttpResponse, what: 'list' | 'export'): never {
+function failFor(res: HttpResponse, what: 'list' | 'export' | 'push'): never {
   const s = res.status;
   if (s === 401 || s === 403) {
     throw new CachlyError(
       'key-rejected',
       s === 403
-        ? 'This key is not allowed to read that Brain. Use a key from the account that owns it.'
+        ? what === 'push'
+          ? 'This key is not allowed to add lessons to that Brain. Nothing was uploaded.'
+          : 'This key is not allowed to read that Brain. Use a key from the account that owns it.'
         : 'cachly does not accept this key. It may be typed wrong, revoked or expired. Create a new key and paste it again.',
       link('Create a new key', '/setup-ai'),
     );
@@ -174,6 +189,9 @@ function failFor(res: HttpResponse, what: 'list' | 'export'): never {
       what === 'export' ? 'That Brain does not exist (or was deleted). Pick your Brain again in the cachly settings.' : 'cachly did not find your account data.',
       link('See your Brains', '/brains'),
     );
+  }
+  if (s === 400 && what === 'push') {
+    throw new CachlyError('bad-response', 'cachly did not accept this note (HTTP 400). Nothing was uploaded. Check the note format.');
   }
   if (s === 400) {
     throw new CachlyError('bad-brain-id', 'The Brain ID is not valid. Pick your Brain from the list in the cachly settings.');
@@ -244,4 +262,40 @@ export async function fetchLessons(
   } catch {
     throw new CachlyError('bad-response', 'cachly sent an answer the plugin cannot read. Update the plugin and try again.');
   }
+}
+
+/** Der Koerper von POST /instances/:id/learn (Feldnamen wie LearnRequest im Server). */
+export interface LearnPayload {
+  topic: string;
+  outcome: string;
+  what_worked: string;
+  what_failed?: string;
+  severity?: string;
+  tags: string[];
+  file_paths?: string[];
+  visibility: 'team' | 'private';
+  source: string;
+  author?: string;
+}
+
+/** Schickt eine Lektion ins Brain. Ein Versuch, kein Wiederholen. */
+export async function pushLesson(
+  request: RequestFn,
+  s: ApiSettings,
+  payload: LearnPayload,
+  o?: CallOptions,
+): Promise<{ proposed: boolean }> {
+  const key = checkKey(s.apiKey);
+  const id = cleanInstanceId(s.instanceId);
+  if (!id) {
+    throw new CachlyError('no-brain', 'Step 2: pick your Brain in the cachly settings. If you have none yet, create one first.', link('Create a Brain', '/brains'));
+  }
+  if (!UUID_RE.test(id)) {
+    throw new CachlyError('bad-brain-id', 'The Brain ID is not valid. Pick your Brain from the list in the cachly settings.');
+  }
+  const url = `${normalizeBaseUrl(s.baseUrl)}/api/v1/instances/${encodeURIComponent(id)}/learn`;
+  const res = await call(request, url, key, timing(o), { method: 'POST', body: JSON.stringify(payload) });
+  if (res.status < 200 || res.status >= 300) failFor(res, 'push');
+  const body = res.json as { proposed?: unknown } | null;
+  return { proposed: !!body && body.proposed === true };
 }

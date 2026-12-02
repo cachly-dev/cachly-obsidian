@@ -50,7 +50,10 @@ export async function syncLessons(
   data: { lessons: Lesson[]; complete: boolean; note?: string },
   folderRaw: string,
   now: Date = new Date(),
+  /** Ordner des Nutzers (Freigabeordner): der Pull liest, schreibt und archiviert dort nie etwas. */
+  protectedDirs: string[] = [],
 ): Promise<SyncResult> {
+  const guarded = (path: string): boolean => protectedDirs.some((d) => d !== '' && (path === d || path.startsWith(`${d}/`)));
   const folder = cleanFolder(folderRaw);
   const readme = `${folder}/README.md`;
 
@@ -58,7 +61,7 @@ export async function syncLessons(
   const dirs = [folder, ...Object.values(HUB_DIRS).map((d) => `${folder}/${d}`)];
   for (const dir of dirs) {
     for (const path of await io.listFiles(dir)) {
-      if (!path.endsWith('.md') || path === readme) continue;
+      if (!path.endsWith('.md') || path === readme || guarded(path)) continue;
       // Ausserhalb von Obsidian geloeschte Notizen kennt der Index noch, read wirft dann ENOENT.
       // Leerer Inhalt heisst: die Notiz wird neu geschrieben, der Lauf bricht nicht ab.
       existing.push({ path, content: await io.read(path).catch(() => '') });
@@ -74,6 +77,10 @@ export async function syncLessons(
     archiveMissing: data.complete,
     today: now.toISOString().slice(0, 10),
   });
+  // Auch was neu entstehen wuerde (etwa ein Knoten im Freigabeordner), bleibt aus.
+  plan.create = plan.create.filter((f) => !guarded(f.path));
+  plan.update = plan.update.filter((f) => !guarded(f.path));
+  plan.archive = plan.archive.filter((f) => !guarded(f.from));
 
   // Bei grossen Brains (mehr als 1000 Notizen) alle 50 Dateien kurz Luft lassen, sonst friert die Oberflaeche ein, vor allem am Handy.
   let n = 0;

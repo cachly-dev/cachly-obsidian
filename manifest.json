@@ -1,9 +1,9 @@
 {
   "id": "cachly",
   "name": "cachly",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "minAppVersion": "1.5.7",
-  "description": "Explain it once, every AI knows it: the lessons your team's AI tools learned in Claude Code, Cursor, Copilot or JetBrains, as notes in your vault.",
+  "description": "Sync your team's cachly Brain as Markdown notes, and optionally push rules and decisions from an opt-in folder back to Claude Code, Cursor, Copilot, Antigravity and JetBrains.",
   "author": "cachly",
   "authorUrl": "https://cachly.dev/?utm_source=obsidian&utm_medium=plugin&utm_campaign=manifest",
   "isDesktopOnly": false

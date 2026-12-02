@@ -37,9 +37,42 @@ A lesson note then reads, for example: `Topic: [[cachly/topics/deploy|deploy]]` 
 
 The plugin manages only notes with `cachly_id` or `cachly_hub: true`. Hubs that no lesson links to any more are moved to `cachly/_archiv/`, like lessons. If a note of yours already sits at a hub path, it stays untouched and the hub is written next to it as `<name>-cachly.md`. Tip: filter the graph by the folder `cachly/` or by the property `cachly_hub` to show or hide hubs.
 
-## One way only
+## Two-way sync (opt-in, off by default)
 
-The sync goes from cachly into the vault, never back. Every sync overwrites the lesson notes in the target folder with the current state in cachly. Edit a lesson in cachly, not in the vault; changes made in the vault are lost at the next sync. To keep your own notes about a lesson, put them in a note outside the target folder and link to the lesson.
+By default the sync is one way: from cachly into the vault. Every sync overwrites the lesson notes in the target folder with the current state in cachly. Nothing leaves your vault.
+
+Version 0.3.0 adds an optional way back. It does nothing until you switch on **Enable pushing notes to Brain** in the settings.
+
+- **What can be uploaded:** only Markdown notes in the shared folder (default `cachly/shared`), or notes with `cachly_sync: true` in their properties. Never `README.md`, `_archiv/`, the hub folders, hidden folders, files larger than 32 KB or attachments.
+- **Secrets stay home:** before any upload the plugin checks the note for key-like text (`cky_`, `ghp_`, `sk-`, `sk_live_`, `AKIA`, private keys, `postgres://user:pass@`). On a hit it uploads nothing and tells you which note to clean up, without repeating the text.
+- **Only changes are sent:** the plugin keeps a SHA-256 hash per note in its own data file (your note is not rewritten). An unchanged note is not uploaded again.
+- **Commands:** **Push current note to Brain** uploads the open note. For a note that came from the Brain, the plugin first checks whether the Brain changed that lesson since your last sync, and asks before overwriting. **Sync both ways now** pulls, then pushes the shared folder.
+- **Auto-push on save** (off by default, needs pushing enabled): uploads an opted-in note 3 seconds after you stop editing.
+- **Pull never touches your shared folder:** it does not archive, overwrite or create notes there.
+
+Example note:
+
+```markdown
+---
+cachly_sync: true
+topic: db:postgres-connection-pool
+outcome: success
+severity: major
+visibility: team
+tags: [postgres, performance]
+file_paths: [api/internal/db/pool.go]
+---
+
+## What worked
+Set `max_open_conns=25`.
+
+## What failed
+200 connections without pgbouncer caused latency spikes.
+```
+
+Without front matter, the topic becomes `obsidian:<file-name>` and the whole note becomes "what worked" (shortened to 4000 characters). `outcome` defaults to `success`; `visibility` defaults to your setting (`team` or `private`).
+
+Brain notes (with `cachly_id`) are never part of the automatic push. If you edit one in the vault and do not push it, the next pull overwrites it, as before. To keep your own notes about a lesson, put them in a note outside the target folder and link to the lesson.
 
 If cachly reports that an export is incomplete, the plugin writes what it got and archives nothing.
 
@@ -56,12 +89,13 @@ If something goes wrong, the message says what to do next: a wrong key, a delete
 
 - **Server:** only the cachly API, by default `https://api.cachly.dev`. You can change the address in the settings, for example for a self-hosted cachly. No other server is contacted.
 - **What is sent:** one `GET` request to `/api/v1/instances` (to list your Brains in the settings) and one to `/api/v1/instances/<Brain ID>/export` with your API key in the `Authorization` header. No note, file name or other content of your vault is sent. No telemetry, no ads, no analytics.
+- **Only with two-way sync switched on:** one `POST` to `/api/v1/instances/<Brain ID>/learn` per uploaded note, with the topic, texts, tags and file paths of that note. Only notes you opted in are sent (see above). The server also removes secrets and checks for injected instructions.
 - **What is received:** the lessons of that Brain (topic, outcome, severity, tags, texts, commands, file paths, date). They are written as notes into your vault.
 - **Account required:** yes. You need a cachly account, an API key and a Brain.
 - **Where the data lives:** cachly stores lessons on servers in Germany. Network calls use Obsidian's `requestUrl`.
 - **API key storage:** the key is saved in the plugin data file `.obsidian/plugins/cachly/data.json` in your vault, in plain text, as Obsidian offers no safer place for plugins. It is shown masked in the settings. Do not publish or share that file, and keep `.obsidian/` out of public repositories and shared sync folders. If a key leaks, revoke it in the cachly dashboard.
 - Links to cachly.dev in the plugin carry `utm_source=obsidian` so cachly can count visits from the plugin. Nothing else is sent when you click them.
-- The plugin reads and writes only inside the target folder. It uses no `eval`, no `innerHTML` and no desktop-only APIs, so it also works on mobile.
+- The plugin writes only inside the target folder. It reads other notes only when two-way sync is on, and only to decide what to upload. It uses no `eval`, no `innerHTML` and no desktop-only APIs, so it also works on mobile.
 
 ## Build from source
 
