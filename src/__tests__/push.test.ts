@@ -252,3 +252,50 @@ describe('push: Abbildung und Rand', () => {
     expect(r.error?.kind).toBe('network');
   });
 });
+
+describe('push: HTTP 409 der API (endgueltige Absage)', () => {
+  const SATZ = "Another writer does not change a lesson's outcome: pool is stored as success by @heinrich. Nothing was written.";
+  /** Die erste Notiz (nach Pfad) wird mit 409 abgelehnt, alle anderen angenommen. */
+  function stub409(): { request: RequestFn; posts: () => HttpRequest[] } {
+    const calls: HttpRequest[] = [];
+    const request: RequestFn = (req) => {
+      calls.push(req);
+      const topic = String((JSON.parse(String(req.body)) as { topic?: unknown }).topic ?? '');
+      return Promise.resolve(topic.includes('abgelehnt')
+        ? { status: 409, json: { error: SATZ, code: 'outcome_change_foreign' } }
+        : { status: 200, json: { ok: true } });
+    };
+    return { request, posts: () => calls.filter((c) => c.method === 'POST') };
+  }
+  const files = {
+    'cachly/shared/a-abgelehnt.md': '# abgelehnt\n\nCap max_open_conns at 25.',
+    'cachly/shared/b.md': '# B\n\nUse a pool of 10.',
+    'cachly/shared/c.md': '# C\n\nSet timeout to 30 s.',
+  };
+
+  it('eine abgelehnte Notiz wird uebersprungen und genannt, die uebrigen gehen hinaus, kein Abbruch', async () => {
+    const s = stub409();
+    const r = await runPush({ io: vault(files), request: s.request, api, cfg, lastHashes: {} });
+    expect(r.error).toBeUndefined();
+    expect(s.posts()).toHaveLength(3);
+    expect(r.sent).toHaveLength(2);
+    expect(r.refused).toHaveLength(1);
+    expect(r.refused[0].path).toBe('cachly/shared/a-abgelehnt.md');
+    expect(r.refused[0].message).toContain(SATZ);
+    const text = pushSummary(r);
+    expect(text).toContain('2 uploaded');
+    expect(text).toContain('Skipped cachly/shared/a-abgelehnt.md');
+    expect(text).toContain(SATZ);
+    expect(text).not.toContain('Stopped');
+  });
+
+  it('beim naechsten Abgleich wird die unveraenderte Notiz nicht erneut gesendet', async () => {
+    const s = stub409();
+    const r1 = await runPush({ io: vault(files), request: s.request, api, cfg, lastHashes: {} });
+    const s2 = stub409();
+    const r2 = await runPush({ io: vault(files), request: s2.request, api, cfg, lastHashes: r1.hashes });
+    expect(s2.posts()).toHaveLength(0);
+    expect(r2.refused).toHaveLength(0);
+  });
+});
+

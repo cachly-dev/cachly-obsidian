@@ -46,6 +46,7 @@ export type ProblemKind =
   | 'network'
   | 'timeout'
   | 'bad-response'
+  | 'refused'
   | 'bad-url';
 
 /** Ein Fehler, der dem Nutzer sagt, was als Naechstes zu tun ist. Nennt nie den Schluessel. */
@@ -189,6 +190,11 @@ function failFor(res: HttpResponse, what: 'list' | 'export' | 'push'): never {
       what === 'export' ? 'That Brain does not exist (or was deleted). Pick your Brain again in the cachly settings.' : 'cachly did not find your account data.',
       link('See your Brains', '/brains'),
     );
+  }
+  if (s === 409 && what === 'push') {
+    // Endgueltige Absage der API (Team-Thema, fremdes Ergebnis): ein neuer Versuch aendert nichts.
+    const text = (res.json as { error?: unknown } | null)?.error;
+    throw new CachlyError('refused', `cachly did not store this note: ${typeof text === 'string' && text.trim() ? text.trim() : 'another writer already stored a lesson under this topic.'}`);
   }
   if (s === 400 && what === 'push') {
     throw new CachlyError('bad-response', 'cachly did not accept this note (HTTP 400). Nothing was uploaded. Check the note format.');

@@ -287,7 +287,7 @@ export default class CachlyPlugin extends Plugin {
       const r = await runPush({ io: this.pushIo(only), request, api: this.settings, cfg: this.pushConfig(), lastHashes: this.settings.pushHashes });
       this.settings.pushHashes = r.hashes;
       await this.saveSettings();
-      if (manual || r.sent.length || r.blocked.length || r.error) this.notify(pushSummary(r), r.error?.link);
+      if (manual || r.sent.length || r.blocked.length || r.refused.length || r.error) this.notify(pushSummary(r), r.error?.link);
     } catch (e) {
       console.error('cachly push failed', e instanceof Error ? e.message : e);
       this.notify('cachly: upload failed. Nothing was changed in your notes. Check the developer console for details.');

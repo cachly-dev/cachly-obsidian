@@ -1,6 +1,6 @@
 {
   "name": "cachly-obsidian",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "private": true,
   "description": "Sync your team's cachly Brain into Obsidian as Markdown — and optionally push rules & decisions from an opt-in folder back to Claude Code, Cursor, Copilot, Antigravity and JetBrains.",
   "type": "module",

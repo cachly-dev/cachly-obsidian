@@ -340,6 +340,8 @@ export interface PushResult {
   skipped: { path: string; reason: SkipReason }[];
   blocked: string[];
   truncated: string[];
+  /** Notizen, die die API endgueltig abgelehnt hat (HTTP 409). Der Abgleich lief weiter. */
+  refused: { path: string; message: string }[];
   /** Alte plus neue Hashes; neu nur fuer Notizen, die das Brain angenommen hat. */
   hashes: Record<string, string>;
   /** Erster Fehler; danach wird nichts mehr gesendet. */
@@ -354,7 +356,7 @@ export async function runPush(opts: {
   cfg: PushConfig;
   lastHashes: Record<string, string>;
 }): Promise<PushResult> {
-  const res: PushResult = { sent: [], proposed: 0, unchanged: 0, skipped: [], blocked: [], truncated: [], hashes: { ...opts.lastHashes } };
+  const res: PushResult = { sent: [], proposed: 0, unchanged: 0, skipped: [], blocked: [], truncated: [], refused: [], hashes: { ...opts.lastHashes } };
   const plan = await planPush(opts);
   res.blocked = plan.blocked;
   res.unchanged = plan.skipped.filter((s) => s.reason === 'unchanged').length;
@@ -368,6 +370,13 @@ export async function runPush(opts: {
       if (n.truncated) res.truncated.push(n.path);
     } catch (e) {
       if (!(e instanceof CachlyError)) throw e;
+      // 409: nur diese Notiz ist abgelehnt. Der Hash wird gemerkt, damit sie nicht bei jedem Abgleich
+      // wieder gemeldet wird; eine Aenderung an der Notiz schickt sie neu.
+      if (e.kind === 'refused') {
+        res.hashes[n.path] = n.hash;
+        res.refused.push({ path: n.path, message: e.message });
+        continue;
+      }
       res.error = e;
       break;
     }
@@ -448,6 +457,7 @@ export function pushSummary(r: PushResult): string {
   let text = `cachly: ${parts.join(', ')}.`;
   for (const p of r.blocked) text += ` Blocked upload of ${p}: looks like a secret/token. Remove it before syncing.`;
   for (const p of r.truncated) text += ` ${p} was shortened to 4000 characters.`;
+  for (const f of r.refused) text += ` Skipped ${f.path}: ${f.message}`;
   if (r.error) text += ` Stopped: ${r.error.message}`;
   return text;
 }
